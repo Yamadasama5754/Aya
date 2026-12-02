@@ -4,69 +4,59 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-  html,body{margin:0;height:100%;background:#0b0b0f;overflow:hidden}
-  canvas{display:block;margin:auto}
+  html,body{margin:0;height:100%;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  pre{margin:0;color:#ff0000;font-family:"Courier New",Courier,monospace;font-weight:bold;line-height:1;white-space:pre}
 </style>
 </head>
 <body>
-<canvas id="c"></canvas>
+<pre id="p"></pre>
 <script>
 const WORD = "aya";
-const c = document.getElementById("c"), ctx = c.getContext("2d");
-const S = Math.min(innerWidth, innerHeight);
-c.width = c.height = S;
+const W = 58, H = 34;
+const p = document.getElementById("p");
 
-const fs = S * 0.032;              // حجم الكلمة (صغره باش تكثر)
-const stepX = fs * 2.2, stepY = fs * 1.2;
+// حجم الخط حسب الشاشة
+const fs = Math.min(innerWidth / (W * 0.6), innerHeight / H) * 0.95;
+p.style.fontSize = fs + "px";
 
-// هل النقطة داخل القلب؟
-function inside(px, py) {
-  const x = (px - S / 2) / (S * 0.36);
-  const y = -(py - S * 0.52) / (S * 0.36);
-  return Math.pow(x*x + y*y - 1, 3) - x*x*y*y*y <= 0;
+// نبني شكل القلب: كل خانة داخل القلب تاخد حرف من aya مكرر
+const cells = [];
+let n = 0;
+for (let j = 0; j < H; j++) {
+  const row = [];
+  for (let i = 0; i < W; i++) {
+    const x = -1.3 + (i / (W - 1)) * 2.6;
+    const y = 1.3 - (j / (H - 1)) * 2.5;
+    const inside = Math.pow(x*x + y*y - 1, 3) - x*x*y*y*y <= 0;
+    row.push(inside ? WORD[n++ % WORD.length] : " ");
+  }
+  cells.push(row);
 }
+const total = n;
 
-// نجمع كل مواضع الكلمة داخل القلب
-const items = [];
-let row = 0;
-for (let y = S * 0.08; y < S * 0.95; y += stepY, row++) {
-  for (let x = (row % 2) * stepX / 2; x < S; x += stepX) {
-    if (inside(x, y)) {
-      items.push({ x, y, a: 0, delay: Math.random() * 180 });
+let k = 0, hold = 0;
+function render() {
+  let c = 0, out = "";
+  for (const row of cells) {
+    for (const ch of row) {
+      if (ch === " ") out += " ";
+      else out += c++ < k ? ch : " ";
     }
+    out += "\n";
   }
+  p.textContent = out;
 }
 
-ctx.font = "bold " + fs + "px sans-serif";
-ctx.textAlign = "center";
-ctx.textBaseline = "middle";
-
-let frame = 0;
-function draw() {
-  ctx.clearRect(0, 0, S, S);
-  const beat = 1 + Math.sin(frame * 0.07) * 0.015 * (frame > 260);
-
-  ctx.save();
-  ctx.translate(S / 2, S / 2);
-  ctx.scale(beat, beat);
-  ctx.translate(-S / 2, -S / 2);
-
-  for (const it of items) {
-    if (frame > it.delay) it.a = Math.min(1, it.a + 0.03);
-    if (it.a <= 0) continue;
-    // أحمر متدرج: الأطراف غامقة والوسط أفتح
-    const l = 45 + Math.random() * 0;
-    ctx.fillStyle = `hsla(350, 90%, ${l}%, ${it.a})`;
-    ctx.shadowColor = "rgba(255,23,68,.6)";
-    ctx.shadowBlur = 6;
-    ctx.fillText(WORD, it.x, it.y);
+function loop() {
+  if (k < total) {
+    k += 12;                 // سرعة الكتابة
+  } else if (++hold > 90) {  // يبقى القلب كامل شوية
+    k = 0; hold = 0;         // ثم يعاود من الأول
   }
-  ctx.restore();
-
-  frame++;
-  requestAnimationFrame(draw);
+  render();
+  requestAnimationFrame(loop);
 }
-draw();
+loop();
 </script>
 </body>
 </html>
