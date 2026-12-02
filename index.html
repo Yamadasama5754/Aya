@@ -4,59 +4,93 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-  html,body{margin:0;height:100%;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden}
-  pre{margin:0;color:#ff0000;font-family:"Courier New",Courier,monospace;font-weight:bold;line-height:1;white-space:pre}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  #scene{position:absolute;inset:0;perspective:900px;display:flex;align-items:center;justify-content:center}
+  #ui{position:relative;width:0;height:0;transform-style:preserve-3d;animation:spin 10s linear infinite}
+  .love_word{
+    position:absolute;left:0;top:0;
+    color:#ea80b0;
+    font-family:"Courier New",Courier,monospace;
+    font-weight:bold;
+    letter-spacing:2px;
+    white-space:nowrap;
+    text-shadow:0 0 10px #fff;
+    opacity:0;
+    animation:show .6s forwards;
+  }
+  @keyframes show{to{opacity:1}}
+  @keyframes spin{
+    from{transform:rotateX(-12deg) rotateY(0deg)}
+    to{transform:rotateX(-12deg) rotateY(360deg)}
+  }
 </style>
 </head>
 <body>
-<pre id="p"></pre>
+<div id="scene"><div id="ui"></div></div>
 <script>
 const WORD = "aya";
-const W = 58, H = 34;
-const p = document.getElementById("p");
+const LAYERS = 6;          // عدد الطبقات (سمك القلب)
 
-// حجم الخط حسب الشاشة
-const fs = Math.min(innerWidth / (W * 0.6), innerHeight / H) * 0.95;
-p.style.fontSize = fs + "px";
+const ui = document.getElementById("ui");
+const size = Math.min(innerWidth, innerHeight);
+const k = size / 40;
+const fs = size * 0.045;
 
-// نبني شكل القلب: كل خانة داخل القلب تاخد حرف من aya مكرر
-const cells = [];
-let n = 0;
-for (let j = 0; j < H; j++) {
-  const row = [];
-  for (let i = 0; i < W; i++) {
-    const x = -1.3 + (i / (W - 1)) * 2.6;
-    const y = 1.3 - (j / (H - 1)) * 2.5;
-    const inside = Math.pow(x*x + y*y - 1, 3) - x*x*y*y*y <= 0;
-    row.push(inside ? WORD[n++ % WORD.length] : " ");
-  }
-  cells.push(row);
+// نقيس عرض الكلمة
+const m = document.createElement("div");
+m.className = "love_word";
+m.style.fontSize = fs + "px";
+m.textContent = WORD;
+ui.appendChild(m);
+const wlen = m.offsetWidth * 1.15;
+ui.removeChild(m);
+
+// نحسب نقاط منحنى القلب وطوله
+function pos(t) {
+  return {
+    x: 16 * Math.pow(Math.sin(t), 3) * k,
+    y: (-(13*Math.cos(t) - 5*Math.cos(2*t) - 2*Math.cos(3*t) - Math.cos(4*t)) - 2.5) * k
+  };
 }
-const total = n;
-
-let k = 0, hold = 0;
-function render() {
-  let c = 0, out = "";
-  for (const row of cells) {
-    for (const ch of row) {
-      if (ch === " ") out += " ";
-      else out += c++ < k ? ch : " ";
-    }
-    out += "\n";
-  }
-  p.textContent = out;
+function tangent(t) {
+  const dx = 48 * Math.pow(Math.sin(t), 2) * Math.cos(t);
+  const dy = 13*Math.sin(t) - 10*Math.sin(2*t) - 6*Math.sin(3*t) - 4*Math.sin(4*t);
+  return Math.atan2(dy, dx) * 180 / Math.PI;
 }
 
-function loop() {
-  if (k < total) {
-    k += 12;                 // سرعة الكتابة
-  } else if (++hold > 90) {  // يبقى القلب كامل شوية
-    k = 0; hold = 0;         // ثم يعاود من الأول
-  }
-  render();
-  requestAnimationFrame(loop);
+const pts = [];
+let total = 0, prev = null;
+for (let t = 0; t <= Math.PI * 2; t += 0.002) {
+  const p = pos(t);
+  if (prev) total += Math.hypot(p.x - prev.x, p.y - prev.y);
+  pts.push({ t, x: p.x, y: p.y, L: total });
+  prev = p;
 }
-loop();
+
+// نوزع الكلمة على طول المنحنى
+const n = Math.floor(total / wlen);
+let idx = 0;
+for (let i = 0; i < n; i++) {
+  const target = (i * total) / n;
+  while (idx < pts.length - 1 && pts[idx].L < target) idx++;
+  const p = pts[idx];
+
+  let ang = tangent(p.t);
+  if (ang > 90) ang -= 180;
+  if (ang < -90) ang += 180;
+
+  for (let l = 0; l < LAYERS; l++) {
+    const z = (l - (LAYERS - 1) / 2) * fs * 0.9;
+    const d = document.createElement("div");
+    d.className = "love_word";
+    d.textContent = WORD;
+    d.style.fontSize = fs + "px";
+    d.style.transform =
+      `translate3d(${p.x}px,${p.y}px,${z}px) rotateZ(${ang}deg) translate(-50%,-50%)`;
+    d.style.animationDelay = (i * 40 + l * 60) + "ms";
+    ui.appendChild(d);
+  }
+}
 </script>
 </body>
 </html>
